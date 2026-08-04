@@ -29,12 +29,21 @@ htmlcov/
 *.swp
 .DS_Store
 
-# ML artifacts
-*.lgb
-*.pkl
-*.joblib
-models/artifacts/
+# Local secrets / env
+.env
 
-# Local data
-data/
-*.db
+# Datasets & generated artifacts (keep dir structure via .gitkeep)
+datasets/raw/**/*
+!datasets/raw/**/.gitkeep
+datasets/generated/**/*
+!datasets/generated/**/.gitkeep
+datasets/processed/*.parquet
+artifacts/embeddings/**/*
+!artifacts/embeddings/**/.gitkeep
+artifacts/models/*
+!artifacts/models/.gitkeep
+artifacts/reports/*
+!artifacts/reports/.gitkeep
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
