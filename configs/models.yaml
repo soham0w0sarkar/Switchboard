@@ -1,0 +1,50 @@
+# Switchboard candidate models via Requesty free tier ($0, 200 req/day).
+# Docs: https://router.requesty.ai/v1
+# Free catalog: https://www.requesty.ai/models/free
+
+router:
+  base_url: https://router.requesty.ai/v1
+  api_key_env: REQUESTY_API_KEY
+  tier: free
+
+# Free fleet: generalist / code mid / code fast / efficient MoE / long-context.
+models:
+  - id: google/gemma-4-31b-it
+    role: generalist
+    provider: requesty
+    max_tokens: 4096
+    input_usd_per_1m: 0.0
+    output_usd_per_1m: 0.0
+
+  - id: poolside/laguna-m.1
+    role: code_specialist
+    provider: requesty
+    max_tokens: 4096
+    input_usd_per_1m: 0.0
+    output_usd_per_1m: 0.0
+
+  - id: poolside/laguna-xs.2
+    role: code_fast
+    provider: requesty
+    max_tokens: 4096
+    input_usd_per_1m: 0.0
+    output_usd_per_1m: 0.0
+
+  - id: nvidia/nemotron-3-nano-30b-a3b
+    role: efficient
+    provider: requesty
+    max_tokens: 4096
+    input_usd_per_1m: 0.0
+    output_usd_per_1m: 0.0
+
+  - id: nvidia/nemotron-3-super-120b-a12b
+    role: long_context
+    provider: requesty
+    max_tokens: 4096
+    input_usd_per_1m: 0.0
+    output_usd_per_1m: 0.0
+
+defaults:
+  temperature: 0.0
+  concurrency: 3
+  max_retries: 5

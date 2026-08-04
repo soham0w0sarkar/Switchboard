@@ -1,0 +1,27 @@
+# Online routing policies. Prediction (ranker) is separate from optimization.
+
+default_policy: balanced
+
+policies:
+  quality_first:
+    quality: 0.85
+    cost: 0.05
+    latency: 0.10
+
+  balanced:
+    quality: 0.70
+    cost: 0.20
+    latency: 0.10
+
+  cost_saver:
+    quality: 0.50
+    cost: 0.40
+    latency: 0.10
+
+shadow:
+  sample_rate: 0.01
+  models_from: configs/models.yaml
+
+constraints:
+  max_latency_ms: 30000
+  max_cost_usd: 0.05

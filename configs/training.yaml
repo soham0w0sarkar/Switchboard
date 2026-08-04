@@ -1,0 +1,29 @@
+# Offline training / bootstrap configuration.
+
+benchmarks:
+  mbpp:
+    enabled: true
+    limit: 200
+    split: train
+    output: datasets/raw/mbpp/tasks.parquet
+
+  humaneval:
+    enabled: true
+    limit: 164
+    split: test
+    output: datasets/raw/humaneval/tasks.parquet
+
+  coding_tasks:
+    enabled: true
+    # Built-in multi-task coding suite (debug, review, refactor, multi-lang, …)
+    output: datasets/raw/coding_tasks/tasks.parquet
+
+# Merged task catalog used by generation + evaluation jobs.
+combined_output: datasets/raw/tasks.parquet
+
+ranker:
+  algorithm: lightgbm
+  target: score
+  artifact_dir: artifacts/models
+  validation_fraction: 0.15
+  seed: 42

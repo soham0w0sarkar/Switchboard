@@ -1,0 +1,41 @@
+# Evaluation configuration for Switchboard offline scoring.
+
+timeout_s: 5.0
+
+# Adapter selection by task language / type.
+adapters:
+  python:
+    class: switchboard.evaluation.adapters.python.PythonEvaluationAdapter
+    task_types:
+      - code_generation
+      - bug_fix
+      - refactor
+      - test_generation
+  typescript:
+    class: switchboard.evaluation.adapters.typescript.TypeScriptEvaluationAdapter
+  go:
+    class: switchboard.evaluation.adapters.go.GoEvaluationAdapter
+  rust:
+    class: switchboard.evaluation.adapters.rust.RustEvaluationAdapter
+  sql:
+    class: switchboard.evaluation.adapters.sql.SQLEvaluationAdapter
+  fallback:
+    class: switchboard.evaluation.adapters.generic_llm.GenericLLMEvaluationAdapter
+    task_types:
+      - code_review
+      - explanation
+      - debugging
+      - architecture
+      - documentation
+
+# LLM-as-judge settings (used by GenericLLMEvaluationAdapter).
+judge:
+  enabled: true
+  model: google/gemma-4-31b-it
+  provider: requesty
+  rubric: coding_quality_v1
+
+paths:
+  tasks: datasets/raw/tasks.parquet
+  responses: datasets/generated/responses/responses.parquet
+  evaluations: datasets/generated/evaluations/evaluations.parquet
