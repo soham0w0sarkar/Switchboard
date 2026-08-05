@@ -154,14 +154,23 @@ The resulting outcomes become new training data.
 
 ## Current focus
 
-The initial implementation targets **Python coding tasks** because they provide strong deterministic evaluation signals:
+The router is trained entirely from **historical benchmark results**, so no model API is
+called and no inference is paid for during development. Two public sources are ingested:
 
-* `py_compile`
-* `ruff`
-* `mypy`
-* `pytest`
+| Source                                                                                          | Coverage                                                | Signal              |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------- |
+| [MultiPL-E](https://huggingface.co/datasets/nuprl/MultiPL-E-completions)                        | HumanEval + MBPP translated into 19 languages, 8 models | execution exit status |
+| [LiveCodeBench](https://github.com/LiveCodeBench/submissions)                                   | Python competitive programming, 5 frontier models       | `pass@1`            |
 
-This avoids relying entirely on expensive LLM-as-judge scoring.
+Together these give a **200-tasks-per-language** matrix across Python, TypeScript,
+JavaScript, Go, Rust, Java, C++, C#, PHP, Ruby, Bash, Scala, Swift, Lua, R, Julia, Perl,
+Racket, and D — roughly 29,000 scored `(task, model)` pairs.
+
+Labels are execution-based rather than LLM-judged, which keeps the quality signal
+deterministic. Because a single problem is translated into every language, the ranker can
+learn genuinely language-specific strengths: in the current matrix DeepSeek-Coder scores
+0.38 mean pass rate on Rust against CodeGen's 0.04, while CodeLlama is markedly stronger
+on TypeScript than on Go.
 
 ---
 
@@ -182,37 +191,44 @@ OPENAI_API_KEY=...
 ANTHROPIC_API_KEY=...
 ```
 
-### 3. Bootstrap a benchmark dataset
+### 3. Bootstrap the historical matrix
+
+Downloads already-scored `(task, model)` outcomes for 19 languages. Only the columns
+Switchboard needs are streamed, so this costs a few MB of disk and no API calls:
 
 ```bash
-python scripts/bootstrap_dataset.py
+python scripts/bootstrap_historical.py --tasks-per-language 200
 ```
 
-### 4. Generate multi-model responses
+Narrow it down while iterating:
+
+```bash
+python scripts/bootstrap_historical.py --sources multipl_e --languages ts go rs
+```
+
+### 4. (Optional) Generate and evaluate live responses
+
+Only needed to extend the matrix with models or task types no public benchmark covers —
+refactoring, review, documentation. This *does* spend API credits:
 
 ```bash
 python jobs/generate_responses.py
-```
-
-### 5. Evaluate responses
-
-```bash
 python jobs/evaluate_responses.py
 ```
 
-### 6. Build the training set
+### 5. Build the training set
 
 ```bash
 python jobs/build_training_set.py
 ```
 
-### 7. Train the router
+### 6. Train the router
 
 ```bash
 python scripts/run_training.py
 ```
 
-### 8. Start the intelligent proxy
+### 7. Start the intelligent proxy
 
 ```bash
 uvicorn api.main:app --reload --port 8787
