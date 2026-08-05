@@ -1,25 +1,35 @@
-# Offline training / bootstrap configuration.
+# Offline training from historical benchmarks (no live inference).
 
+# Preferred path: LiveCodeBench published submissions.
+historical:
+  enabled: true
+  source: livecodebench
+  models:
+    - GPT-4O-mini-2024-07-18
+    - GPT-4O-2024-08-06
+    - Claude-3.5-Sonnet-20241022
+    - DeepSeek-V3
+    - Qwen2.5-Coder-Ins-32B
+  cache_dir: datasets/raw/livecodebench/submissions
+  observations_output: datasets/raw/livecodebench/observations.parquet
+  tasks_output: datasets/raw/tasks.parquet
+  evaluations_output: datasets/generated/evaluations/evaluations.parquet
+
+# Legacy path (optional): download tasks only; requires later generation.
 benchmarks:
   mbpp:
-    enabled: true
-    limit: 200
-    split: train
-    output: datasets/raw/mbpp/tasks.parquet
-
+    enabled: false
   humaneval:
-    enabled: true
-    limit: 164
-    split: test
-    output: datasets/raw/humaneval/tasks.parquet
-
+    enabled: false
   coding_tasks:
-    enabled: true
-    # Built-in multi-task coding suite (debug, review, refactor, multi-lang, …)
-    output: datasets/raw/coding_tasks/tasks.parquet
+    enabled: false
 
-# Merged task catalog used by generation + evaluation jobs.
-combined_output: datasets/raw/tasks.parquet
+# Live generation is deferred until the router proves it learns.
+inference:
+  enabled: false
+  note: >
+    Do not call model APIs for Week-1 training. Use bootstrap_historical.py
+    and build_training_set.py instead. Shadow traffic comes later.
 
 ranker:
   algorithm: lightgbm
@@ -27,3 +37,7 @@ ranker:
   artifact_dir: artifacts/models
   validation_fraction: 0.15
   seed: 42
+
+processed:
+  train: datasets/processed/train.parquet
+  validation: datasets/processed/validation.parquet
