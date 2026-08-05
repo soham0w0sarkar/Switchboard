@@ -1,19 +1,44 @@
 # Offline training from historical benchmarks (no live inference).
 
-# Preferred path: LiveCodeBench published submissions.
 historical:
   enabled: true
-  source: livecodebench
-  models:
-    - GPT-4O-mini-2024-07-18
-    - GPT-4O-2024-08-06
-    - Claude-3.5-Sonnet-20241022
-    - DeepSeek-V3
-    - Qwen2.5-Coder-Ins-32B
-  cache_dir: datasets/raw/livecodebench/submissions
-  observations_output: datasets/raw/livecodebench/observations.parquet
+  sources:
+    - multipl_e
+    - livecodebench
   tasks_output: datasets/raw/tasks.parquet
   evaluations_output: datasets/generated/evaluations/evaluations.parquet
+  observations_output: datasets/raw/observations.parquet
+
+  # Multi-language coverage: HumanEval + MBPP translated into 19 languages with
+  # real execution statuses. This is what stops the matrix from being Python-only.
+  multipl_e:
+    repo: nuprl/MultiPL-E-completions
+    benchmarks: [humaneval, mbpp]
+    tasks_per_language: 200
+    min_models_per_task: 2
+    observations_output: datasets/raw/multipl_e/observations.parquet
+    languages:
+      [py, ts, js, go, rs, java, cpp, cs, php, rb, sh, scala, swift, lua, r, jl, pl, rkt, d]
+    models:
+      - davinci
+      - incoder
+      - codegen
+      - cushman001
+      - codellama_13b_base
+      - CodeLlama_34b_base
+      - starcoder2_15b
+      - deepseekcoder_v2lite_base
+
+  # Python-only, but the strongest frontier-model coverage available for free.
+  livecodebench:
+    models:
+      - GPT-4O-mini-2024-07-18
+      - GPT-4O-2024-08-06
+      - Claude-3.5-Sonnet-20241022
+      - DeepSeek-V3
+      - Qwen2.5-Coder-Ins-32B
+    cache_dir: datasets/raw/livecodebench/submissions
+    observations_output: datasets/raw/livecodebench/observations.parquet
 
 # Legacy path (optional): download tasks only; requires later generation.
 benchmarks:

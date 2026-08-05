@@ -30,7 +30,8 @@ from switchboard.datasets.historical.io import load_routing_observations  # noqa
 from switchboard.datasets.io import load_evaluation_results, load_task_samples  # noqa: E402
 
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
-DEFAULT_OBSERVATIONS = ROOT / "datasets/raw/livecodebench/observations.parquet"
+DEFAULT_OBSERVATIONS = ROOT / "datasets/raw/observations.parquet"
+LEGACY_OBSERVATIONS = ROOT / "datasets/raw/livecodebench/observations.parquet"
 DEFAULT_TASKS = ROOT / "datasets/raw/tasks.parquet"
 DEFAULT_EVALS = ROOT / "datasets/generated/evaluations/evaluations.parquet"
 DEFAULT_OUTPUT = ROOT / "datasets/processed/train.parquet"
@@ -148,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("build_training_set")
 
     observations = _resolve(args.observations)
+    if not observations.exists() and LEGACY_OBSERVATIONS.exists():
+        observations = LEGACY_OBSERVATIONS
     tasks_path = _resolve(args.tasks)
     evals_path = _resolve(args.evaluations)
     output = _resolve(args.output)
@@ -198,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
         "Label stats: mean=%.3f models=%s",
         float(frame["score"].mean()),
         sorted(frame["model"].unique()),
+    )
+    logger.info(
+        "Tasks per language: %s",
+        frame.groupby("language")["task_id"].nunique().sort_values(ascending=False).to_dict(),
     )
     return 0
 
