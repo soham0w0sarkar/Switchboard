@@ -47,3 +47,8 @@ artifacts/reports/*
 
 # Notebooks checkpoints
 .ipynb_checkpoints/
+
+# LiveCodeBench submission caches (large JSON)
+datasets/raw/livecodebench/submissions/**
+!datasets/raw/livecodebench/submissions/.gitkeep
+datasets/raw/livecodebench/*.parquet

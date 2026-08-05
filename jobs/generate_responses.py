@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 """Generate multi-model responses for Switchboard training tasks.
 
-Reads ``datasets/raw/mbpp/tasks.parquet``, calls each configured model for
-every task under an asyncio concurrency limit, and writes one
-``ModelResponse`` row per ``(task_id, model)`` pair to
-``datasets/generated/responses/responses.parquet``.
+.. note::
+
+   Week-1 router training should use **historical** benchmark results instead
+   of this job::
+
+       python scripts/bootstrap_historical.py
+       python jobs/build_training_set.py
+
+   Keep this script for later shadow traffic / online learning once the router
+   has proven it can learn from offline matrices.
+
+Reads task Parquet, calls each configured model for every task under an
+asyncio concurrency limit, and writes one ``ModelResponse`` row per
+``(task_id, model)`` pair.
 
 Usage:
     python jobs/generate_responses.py
