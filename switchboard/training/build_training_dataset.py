@@ -251,6 +251,7 @@ def build_training_dataset(
     registry_path: Path | str = DEFAULT_REGISTRY_PATH,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     embedding_batch_size: int = DEFAULT_EMBED_BATCH,
+    embedding_max_seq_length: int | None = None,
     include_embeddings: bool = True,
     embedding_model: str = DEFAULT_EMBEDDING_MODEL,
     device: str | None = None,
@@ -266,6 +267,7 @@ def build_training_dataset(
         registry_path: Path to ``models/registry.yaml``.
         chunk_size: Rows per read/write batch.
         embedding_batch_size: Sentence-transformers encode batch size.
+        embedding_max_seq_length: Optional tokenizer truncation length.
         include_embeddings: When False, writes empty embedding lists.
         embedding_model: HuggingFace sentence-transformers model id.
         device: Optional torch device for the embedder.
@@ -295,6 +297,7 @@ def build_training_dataset(
         include_embeddings=include_embeddings,
         embedding_model=embedding_model,
         embedding_batch_size=embedding_batch_size,
+        embedding_max_seq_length=embedding_max_seq_length,
         device=device,
     )
     if include_embeddings and pipeline.embedder is not None:
@@ -387,6 +390,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY_PATH)
     parser.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
     parser.add_argument("--embedding-batch-size", type=int, default=DEFAULT_EMBED_BATCH)
+    parser.add_argument("--embedding-max-seq-length", type=int, default=None)
     parser.add_argument(
         "--embedding-model",
         type=str,
@@ -432,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
             registry_path=args.registry,
             chunk_size=args.chunk_size,
             embedding_batch_size=args.embedding_batch_size,
+            embedding_max_seq_length=args.embedding_max_seq_length,
             include_embeddings=not args.no_embeddings,
             embedding_model=embedding_model,
             device=args.device,

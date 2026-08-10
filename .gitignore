@@ -11,6 +11,7 @@ eggs/
 .eggs/
 *.egg
 .venv/
+.venv-*/
 venv/
 .env
 .env.*
@@ -51,6 +52,7 @@ artifacts/router_report.json
 artifacts/split_manifest.json
 artifacts/ablations/
 artifacts/production/
+artifacts/experiments/
 artifacts/probe_benchmark.json
 artifacts/probe_benchmark_production.json
 datasets/processed/*.meta.json

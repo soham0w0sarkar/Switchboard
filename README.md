@@ -20,9 +20,14 @@ On the multi-language historical holdout (MultiPL-E + LiveCodeBench, pointwise L
 | Best fixed (available-best) | 0.390 |
 | Oracle | 0.541 |
 
-Production-only (5 deployable LCB models, same split) is harder: Claude is already near the
-fixed baseline. Pointwise residual ≈ **−2.7%** headroom; LambdaRank ≈ **−0.9%** (slightly
-better, still under Claude-fixed).
+Production-only (5 deployable LCB models, frozen 701/176 task split) is harder: Claude is
+already near the fixed baseline. Generic-embedding pointwise residual captures **−2.7%**
+headroom and generic LambdaRank captures **−0.9%**. The best isolated experiment,
+LambdaRank with the first 384 dimensions of `Salesforce/SweRankEmbed-Small`, scores
+**0.4705 vs Claude-fixed 0.4580** and captures **9.8%** headroom.
+
+Both calibrated Claude-default cascades currently fail the shipping gates and remain
+disabled: neither produces enough high-precision switches on the frozen test set.
 
 ---
 
@@ -133,6 +138,12 @@ python -m switchboard.training.evaluate_router --production-only --ablation no_o
 # Parallel LambdaRank objective (does not replace the pointwise pipeline)
 python -m switchboard.training.train_lambdarank --production-only
 python -m switchboard.training.evaluate_lambdarank --production-only
+
+# Leakage-safe Claude-default cascade experiments
+python -m switchboard.training.calibrate_cascade --production-only
+python -m switchboard.training.train_pairwise_claude --production-only
+python -m switchboard.training.evaluate_cascade --strategy gap --production-only
+python -m switchboard.training.evaluate_cascade --strategy pairwise --production-only
 ```
 
 ### 5. Route a prompt
@@ -211,8 +222,10 @@ LambdaRank reports also include top-1 / top-3 oracle hit rate and mean oracle ga
 * [x] Production-only training / serving candidate set
 * [x] LambdaRank (NDCG@1) production pipeline
 * [x] CLI + FastAPI `/route`
-* [ ] Stronger code-aware embeddings (Jina blocked on transformers 5.x)
-* [ ] Confidence-calibrated production cascade targeting >40% headroom
+* [x] Isolated SweRank + Jina code-embedding experiments
+* [x] Leakage-safe confidence and pairwise Claude-default cascade evaluation
+* [ ] Improve calibrated switch precision enough to enable the cascade
+* [ ] Reach the 25% production headroom target (current best: 9.8%)
 * [ ] Repository-aware Git sidecar
 * [ ] Online shadow evaluation loop
 

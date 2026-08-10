@@ -41,6 +41,7 @@ class FeaturePipeline:
         embedding_model: str = DEFAULT_EMBEDDING_MODEL,
         include_embeddings: bool = True,
         embedding_batch_size: int = 64,
+        embedding_max_seq_length: int | None = None,
         device: str | None = None,
     ) -> None:
         self.registry = registry or ModelRegistry.from_yaml(registry_path)
@@ -50,6 +51,7 @@ class FeaturePipeline:
             self.embedder = EmbeddingFeatureExtractor(
                 embedding_model,
                 batch_size=embedding_batch_size,
+                max_seq_length=embedding_max_seq_length,
                 device=device,
             )
 

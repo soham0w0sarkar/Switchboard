@@ -29,12 +29,14 @@ class EmbeddingFeatureExtractor:
         batch_size: int = DEFAULT_BATCH_SIZE,
         device: str | None = None,
         show_progress: bool = False,
+        max_seq_length: int | None = None,
         encoder: Any | None = None,
     ) -> None:
         self.model_name = model_name
         self.batch_size = batch_size
         self.device = device
         self.show_progress = show_progress
+        self.max_seq_length = max_seq_length
         self._encoder = encoder
         self.embedding_dim = DEFAULT_EMBEDDING_DIM
 
@@ -58,6 +60,8 @@ class EmbeddingFeatureExtractor:
         if self.device:
             kwargs["device"] = self.device
         self._encoder = SentenceTransformer(self.model_name, **kwargs)
+        if self.max_seq_length is not None:
+            self._encoder.max_seq_length = self.max_seq_length
         dim_fn = getattr(self._encoder, "get_embedding_dimension", None)
         if not callable(dim_fn):
             dim_fn = getattr(self._encoder, "get_sentence_embedding_dimension", None)
