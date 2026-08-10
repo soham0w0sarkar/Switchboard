@@ -20,13 +20,16 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from switchboard.ranking.production import DEFAULT_PRODUCTION_MATRIX
 from switchboard.training.ranking_dataset import (
     DEFAULT_LAMBDARANK_DIR,
     build_ranking_folds,
+    create_inner_task_split,
     ensure_production_split_copy,
     folds_to_dict,
     load_matrix,
     load_split_manifest,
+    manifest_for_task_ids,
 )
 
 logger = logging.getLogger(__name__)
@@ -90,33 +93,41 @@ def train_lambdarank(
     if production_only:
         ensure_production_split_copy(resolved_split)
 
-    folds = build_ranking_folds(frame, manifest, ablation=ablation)
-    y_train = _relevance_labels(folds.y_train, max_label=max_label)
-    y_test = _relevance_labels(folds.y_test, max_label=max_label)
+    outer_folds = build_ranking_folds(frame, manifest, ablation=ablation)
+    inner = create_inner_task_split(manifest, seed=seed + 1)
+    inner_manifest = manifest_for_task_ids(
+        manifest,
+        train_task_ids=inner.fit_task_ids,
+        test_task_ids=inner.calibration_task_ids,
+    )
+    inner_folds = build_ranking_folds(frame, inner_manifest, ablation=ablation)
+    y_fit = _relevance_labels(inner_folds.y_train, max_label=max_label)
+    y_calibration = _relevance_labels(inner_folds.y_test, max_label=max_label)
 
-    ranker = build_ranker(seed=seed, max_label=max_label)
+    calibration_ranker = build_ranker(seed=seed, max_label=max_label)
     fit_kwargs: dict[str, Any] = {
-        "group": folds.group_train,
-        "categorical_feature": folds.categorical_features,
+        "group": inner_folds.group_train,
+        "categorical_feature": inner_folds.categorical_features,
     }
-    # Prefer the non-deprecated eval_X / eval_y API when available.
+    # The outer test fold is never used during fit. Model selection diagnostics
+    # come exclusively from an inner calibration split of outer-train tasks.
     try:
-        ranker.fit(
-            folds.X_train,
-            y_train,
-            eval_X=[folds.X_test],
-            eval_y=[y_test],
-            eval_group=[folds.group_test],
+        calibration_ranker.fit(
+            inner_folds.X_train,
+            y_fit,
+            eval_X=[inner_folds.X_test],
+            eval_y=[y_calibration],
+            eval_group=[inner_folds.group_test],
             eval_at=[1, 3],
             **fit_kwargs,
         )
     except TypeError:
         try:
-            ranker.fit(
-                folds.X_train,
-                y_train,
-                eval_set=[(folds.X_test, y_test)],
-                eval_group=[folds.group_test],
+            calibration_ranker.fit(
+                inner_folds.X_train,
+                y_fit,
+                eval_set=[(inner_folds.X_test, y_calibration)],
+                eval_group=[inner_folds.group_test],
                 eval_at=[1, 3],
                 **fit_kwargs,
             )
@@ -125,15 +136,25 @@ def train_lambdarank(
                 "fit() with eval holdout failed (%s); retrying without eval",
                 exc,
             )
-            ranker = build_ranker(seed=seed, max_label=max_label)
-            ranker.fit(folds.X_train, y_train, **fit_kwargs)
+            calibration_ranker = build_ranker(seed=seed, max_label=max_label)
+            calibration_ranker.fit(inner_folds.X_train, y_fit, **fit_kwargs)
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "fit() with eval holdout failed (%s); retrying without eval",
             exc,
         )
-        ranker = build_ranker(seed=seed, max_label=max_label)
-        ranker.fit(folds.X_train, y_train, **fit_kwargs)
+        calibration_ranker = build_ranker(seed=seed, max_label=max_label)
+        calibration_ranker.fit(inner_folds.X_train, y_fit, **fit_kwargs)
+
+    # Refit the deployable model on all outer training tasks after the inner
+    # validation contract has been completed.
+    ranker = build_ranker(seed=seed, max_label=max_label)
+    ranker.fit(
+        outer_folds.X_train,
+        _relevance_labels(outer_folds.y_train, max_label=max_label),
+        group=outer_folds.group_train,
+        categorical_feature=outer_folds.categorical_features,
+    )
 
     model_path = out / "model.txt"
     importance_path = out / "feature_importance.csv"
@@ -144,7 +165,7 @@ def train_lambdarank(
     importance = (
         pd.DataFrame(
             {
-                "feature": folds.feature_columns,
+                "feature": outer_folds.feature_columns,
                 "importance": np.asarray(ranker.feature_importances_, dtype=np.float64),
             }
         )
@@ -154,14 +175,23 @@ def train_lambdarank(
     importance.insert(0, "rank", importance.index + 1)
     importance.to_csv(importance_path, index=False)
 
+    matrix_source = Path(matrix_path) if matrix_path else DEFAULT_PRODUCTION_MATRIX
+    matrix_metadata: dict[str, Any] = {}
+    metadata_path = matrix_source.with_suffix(matrix_source.suffix + ".meta.json")
+    if metadata_path.exists():
+        matrix_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     feature_schema = {
-        "feature_columns": folds.feature_columns,
-        "categorical_features": folds.categorical_features,
-        "category_levels": folds.category_levels,
+        "feature_columns": outer_folds.feature_columns,
+        "categorical_features": outer_folds.categorical_features,
+        "category_levels": outer_folds.category_levels,
         "ablation": ablation,
         "label_mode": "score_x_100",
         "max_label": max_label,
         "production_only": production_only,
+        "embedding_model": str(matrix_metadata.get("embedding_model") or ""),
+        "embedding_dim": len(
+            [c for c in outer_folds.feature_columns if c.startswith("emb_")]
+        ),
     }
     (out / "feature_schema.json").write_text(
         json.dumps(feature_schema, indent=2) + "\n",
@@ -170,8 +200,8 @@ def train_lambdarank(
     split_copy.write_text(resolved_split.read_text(encoding="utf-8"), encoding="utf-8")
 
     best_score: dict[str, float] = {}
-    if getattr(ranker, "best_score_", None):
-        for dataset_name, metrics in ranker.best_score_.items():
+    if getattr(calibration_ranker, "best_score_", None):
+        for dataset_name, metrics in calibration_ranker.best_score_.items():
             for metric_name, value in metrics.items():
                 best_score[f"{dataset_name}:{metric_name}"] = float(value)
 
@@ -185,7 +215,9 @@ def train_lambdarank(
         "n_estimators": int(ranker.n_estimators),
         "max_label": max_label,
         "best_score": best_score,
-        "folds": folds_to_dict(folds),
+        "folds": folds_to_dict(outer_folds),
+        "inner_split": inner.to_dict(),
+        "inner_folds": folds_to_dict(inner_folds),
         "model_path": str(model_path),
         "split_manifest": str(resolved_split),
     }

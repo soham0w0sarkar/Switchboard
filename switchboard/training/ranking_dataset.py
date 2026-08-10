@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit
 
 from switchboard.ranking.production import (
     DEFAULT_PRODUCTION_MATRIX,
@@ -49,6 +50,102 @@ class RankingFolds:
     categorical_features: list[str]
     category_levels: dict[str, list[str]]
     manifest: SplitManifest
+
+
+@dataclass(slots=True, frozen=True)
+class InnerTaskSplit:
+    """Leakage-safe fit/calibration partition inside the outer training fold."""
+
+    fit_task_ids: list[str]
+    calibration_task_ids: list[str]
+    outer_test_task_ids: list[str]
+    seed: int
+    calibration_size: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fit_task_ids": self.fit_task_ids,
+            "calibration_task_ids": self.calibration_task_ids,
+            "outer_test_task_ids": self.outer_test_task_ids,
+            "seed": self.seed,
+            "calibration_size": self.calibration_size,
+        }
+
+
+def create_inner_task_split(
+    manifest: SplitManifest,
+    *,
+    calibration_size: float = 0.20,
+    seed: int = 43,
+) -> InnerTaskSplit:
+    """Split outer-train tasks into fit/calibration sets without touching test."""
+    if not 0.0 < calibration_size < 1.0:
+        raise ValueError("calibration_size must be in (0, 1)")
+
+    outer_train = np.asarray(sorted(set(manifest.train_task_ids)), dtype=object)
+    outer_test = set(manifest.test_task_ids)
+    if not outer_train.size:
+        raise ValueError("Outer manifest has no training tasks")
+    if set(outer_train.tolist()) & outer_test:
+        raise RuntimeError("Outer train/test task leakage")
+
+    splitter = GroupShuffleSplit(
+        n_splits=1,
+        test_size=calibration_size,
+        random_state=seed,
+    )
+    indices = np.arange(outer_train.size)
+    fit_idx, calibration_idx = next(
+        splitter.split(indices, groups=outer_train)
+    )
+    fit = sorted(str(x) for x in outer_train[fit_idx].tolist())
+    calibration = sorted(str(x) for x in outer_train[calibration_idx].tolist())
+
+    fit_set = set(fit)
+    calibration_set = set(calibration)
+    if fit_set & calibration_set:
+        raise RuntimeError("Inner fit/calibration task leakage")
+    if (fit_set | calibration_set) & outer_test:
+        raise RuntimeError("Inner split leaked outer test tasks")
+    if fit_set | calibration_set != set(outer_train.tolist()):
+        raise RuntimeError("Inner split does not cover all outer training tasks")
+
+    return InnerTaskSplit(
+        fit_task_ids=fit,
+        calibration_task_ids=calibration,
+        outer_test_task_ids=sorted(outer_test),
+        seed=seed,
+        calibration_size=calibration_size,
+    )
+
+
+def manifest_for_task_ids(
+    manifest: SplitManifest,
+    *,
+    train_task_ids: list[str],
+    test_task_ids: list[str],
+) -> SplitManifest:
+    """Clone feature metadata while replacing only task partitions."""
+    if set(train_task_ids) & set(test_task_ids):
+        raise RuntimeError("Requested manifest has task leakage")
+    return SplitManifest(
+        seed=manifest.seed,
+        test_size=manifest.test_size,
+        train_task_ids=sorted(train_task_ids),
+        test_task_ids=sorted(test_task_ids),
+        feature_columns=list(manifest.feature_columns),
+        categorical_features=list(manifest.categorical_features),
+        category_levels={
+            key: list(values) for key, values in manifest.category_levels.items()
+        },
+        target_column=manifest.target_column,
+        group_column=manifest.group_column,
+        min_models_per_task=manifest.min_models_per_task,
+        ablation=manifest.ablation,
+        target_mode=manifest.target_mode,
+        model_priors=dict(manifest.model_priors),
+        embedding_model=manifest.embedding_model,
+    )
 
 
 def load_matrix(
@@ -209,13 +306,21 @@ def build_ranking_folds(
         frame, drop=drop
     )
     missing = [c for c in feats if c not in frame.columns]
-    if missing:
-        # Fall back to discovering features from the matrix (e.g. different emb dim).
+    discovered = feature_columns(frame, drop=drop)
+    manifest_embeddings = {c for c in feats if c.startswith("emb_")}
+    matrix_embeddings = {c for c in discovered if c.startswith("emb_")}
+    if missing or manifest_embeddings != matrix_embeddings:
+        # Rediscover for a different embedding model/dimension.
         logger.warning(
             "Manifest features missing from matrix; rediscovering",
-            extra={"missing_count": len(missing), "example": missing[:5]},
+            extra={
+                "missing_count": len(missing),
+                "example": missing[:5],
+                "manifest_embedding_dim": len(manifest_embeddings),
+                "matrix_embedding_dim": len(matrix_embeddings),
+            },
         )
-        feats = feature_columns(frame, drop=drop)
+        feats = discovered
 
     train_ids = set(manifest.train_task_ids)
     test_ids = set(manifest.test_task_ids)

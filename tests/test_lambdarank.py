@@ -6,12 +6,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from switchboard.training.ranking_dataset import _group_sizes, _validate_groups
+from switchboard.training.ranking_dataset import (
+    _group_sizes,
+    _validate_groups,
+    create_inner_task_split,
+)
 from switchboard.training.ranking_utils import (
     confidence_gap,
     contains_oracle,
     ndcg_at_k,
 )
+from switchboard.training.schemas import SplitManifest
 
 
 def test_confidence_gap() -> None:
@@ -42,3 +47,21 @@ def test_group_sizes_and_validation() -> None:
     _validate_groups(6, groups, fold="train")
     with pytest.raises(ValueError):
         _validate_groups(5, groups, fold="train")
+
+
+def test_inner_split_never_touches_outer_test() -> None:
+    manifest = SplitManifest(
+        seed=42,
+        test_size=0.2,
+        train_task_ids=[f"train-{i}" for i in range(20)],
+        test_task_ids=["held-out-a", "held-out-b"],
+        feature_columns=["model"],
+        categorical_features=["model"],
+    )
+    split = create_inner_task_split(manifest, seed=43)
+    assert set(split.fit_task_ids).isdisjoint(split.calibration_task_ids)
+    assert set(split.fit_task_ids + split.calibration_task_ids) == set(
+        manifest.train_task_ids
+    )
+    assert set(split.outer_test_task_ids).isdisjoint(split.fit_task_ids)
+    assert set(split.outer_test_task_ids).isdisjoint(split.calibration_task_ids)
