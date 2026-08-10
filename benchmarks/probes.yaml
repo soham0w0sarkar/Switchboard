@@ -1,0 +1,78 @@
+# Curated semantic probes for Switchboard routing evaluation.
+# Each probe is a (language, prompt) pair designed to stress a task cluster.
+#
+# Run:
+#   python scripts/route_benchmark.py benchmarks/probes.yaml
+
+frontend:
+  language: typescript
+  probes:
+    - id: react_ssr_hook
+      prompt: >
+        Implement a React hook that synchronizes form state with localStorage,
+        hydrates safely under SSR, and debounces writes so rapid keystrokes
+        do not thrash storage.
+    - id: nextjs_server_action
+      prompt: >
+        Write a Next.js App Router server action that validates a multipart
+        upload with Zod, stores the file, and returns a typed ActionResult
+        without leaking filesystem paths to the client.
+
+algorithms:
+  language: python
+  probes:
+    - id: dijkstra
+      prompt: >
+        Given a weighted directed graph, implement Dijkstra with a binary heap
+        and return shortest distances plus predecessor paths from a source node.
+    - id: union_find
+      prompt: >
+        Implement a Union-Find (Disjoint Set Union) structure with path
+        compression and union by rank, then use it to count connected components
+        in an undirected graph.
+    - id: segment_tree
+      prompt: >
+        Implement a segment tree that supports range sum queries and point
+        updates in O(log n). Include a brief correctness argument.
+
+systems:
+  language: rust
+  probes:
+    - id: tokio_select
+      prompt: >
+        Write a Rust async function that multiplexes multiple TCP streams using
+        tokio::select! and handles graceful shutdown on SIGTERM.
+    - id: async_tcp_proxy
+      prompt: >
+        Implement a Tokio-based async TCP proxy that forwards bytes bidirectionally
+        between client and upstream, with timeouts and clean connection teardown.
+    - id: lockfree_queue
+      prompt: >
+        Design and sketch a lock-free multi-producer multi-consumer queue in Rust
+        using atomics. Call out ABA hazards and memory ordering choices.
+
+debugging:
+  language: python
+  probes:
+    - id: keyerror_left_join
+      prompt: >
+        Fix this bug: Traceback shows KeyError on user['email'] after an optional
+        LEFT JOIN left the column NULL — make the lookup safe and add a regression test.
+    - id: asyncio_race
+      prompt: >
+        Debug an asyncio race where two coroutines mutate a shared dict without
+        synchronization, causing intermittent KeyError. Show the fixed pattern
+        with an asyncio.Lock and a failing-then-passing test sketch.
+
+analytics:
+  language: sql
+  probes:
+    - id: window_last_order
+      prompt: >
+        Write a SQL query that returns each user's last order amount and 7-day
+        rolling spend, excluding cancelled orders, using window functions.
+    - id: rolling_cohort
+      prompt: >
+        Write SQL that computes monthly acquisition cohorts and their rolling
+        30/60/90-day retention rates from an events table with user_id and
+        event_ts columns.
