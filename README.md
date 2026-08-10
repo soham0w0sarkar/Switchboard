@@ -2,9 +2,27 @@
 
 **Repository-aware intelligent model routing for coding agents**
 
-Switchboard is a recommendation-system-style router for LLMs. Instead of hardcoding rules like *"if prompt contains code, use Claude"*, it learns from **evaluated model outcomes** and predicts which model is most likely to succeed for a given task while balancing **quality, cost, and latency**.
+Switchboard treats LLM selection as a **recommendation / ranking** problem. It learns from
+execution-scored `(task, model)` outcomes and predicts which candidate is most likely to
+succeed for a coding prompt, with optional cost and latency policies on top.
 
-The architecture is inspired by modern **retrieval → ranking → policy optimization → feedback learning** systems used in search, ads, and recommendation platforms.
+---
+
+## Results (current)
+
+On the multi-language historical holdout (MultiPL-E + LiveCodeBench, pointwise LightGBM,
+`no_ops` ablation):
+
+| Metric | Value |
+| --- | --- |
+| Headroom captured vs fair best-fixed | **33.2%** |
+| Router score | 0.440 |
+| Best fixed (available-best) | 0.390 |
+| Oracle | 0.541 |
+
+Production-only (5 deployable LCB models, same split) is harder: Claude is already near the
+fixed baseline. Pointwise residual ≈ **−2.7%** headroom; LambdaRank ≈ **−0.9%** (slightly
+better, still under Claude-fixed).
 
 ---
 
@@ -13,7 +31,7 @@ The architecture is inspired by modern **retrieval → ranking → policy optimi
 A fixed model strategy is inefficient:
 
 ```text
-1,000,000 requests → always GPT-5
+1,000,000 requests → always the same frontier model
 ```
 
 Switchboard aims for:
@@ -21,12 +39,10 @@ Switchboard aims for:
 ```text
 1,000,000 requests
    ↓
-predict best model per request
+score every (prompt, model)
    ↓
-higher quality + lower cost
+pick under a quality / cost / latency policy
 ```
-
-The router is continuously improved from **counterfactual evaluations** gathered through shadow traffic.
 
 ---
 
@@ -35,48 +51,114 @@ The router is continuously improved from **counterfactual evaluations** gathered
 ```text
 Prompt
    ↓
-Feature Extraction
+Feature Extraction (prompt + structure + complexity + embeddings + model registry)
    ↓
 Candidate Models
    ↓
-Quality Regressor (LightGBM)
+Quality model (pointwise LightGBM)  or  LambdaRank (NDCG@1)
    ↓
-Pareto Policy Optimizer
+Policy (quality / cost / latency) + optional production guard
    ↓
 Selected Model
-   ↓
-User Response
-
-      Shadow Sampling (1%)
-               ↓
-        Multi-model Evaluation
-               ↓
-        Training Dataset
-               ↓
-        Retrain + Regret Analysis
 ```
+
+Serving surfaces:
+
+* CLI: `scripts/route_prompt.py`
+* Probe matrix: `scripts/route_benchmark.py`
+* HTTP: `POST /route` via FastAPI (`api/main.py`)
 
 ---
 
-## Core ideas
+## Training data
 
-### Recommendation, not classification
+The router is trained from **historical benchmark results** (no paid inference for labels):
 
-Switchboard does **not** predict a single "best model" label.
+| Source | Coverage | Signal |
+| --- | --- | --- |
+| [MultiPL-E](https://huggingface.co/datasets/nuprl/MultiPL-E-completions) | HumanEval + MBPP → 19 languages | execution exit status |
+| [LiveCodeBench](https://github.com/LiveCodeBench/submissions) | Python competitive programming | `pass@1` |
 
-Instead it learns a score for every `(request, model)` pair:
+Production candidate set (serving + `--production-only` training):
 
-| prompt          | model  | predicted quality |
-| --------------- | ------ | ----------------- |
-| test generation | sonnet | 0.94              |
-| test generation | gpt-5  | 0.88              |
-| test generation | qwen   | 0.61              |
+* `Claude-3.5-Sonnet-20241022`
+* `DeepSeek-V3`
+* `GPT-4O-2024-08-06`
+* `GPT-4O-mini-2024-07-18`
+* `Qwen2.5-Coder-Ins-32B`
 
-This allows:
+---
 
-* adding/removing models without redesigning the router,
-* flexible cost/latency optimization,
-* continuous online learning.
+## Quick start
+
+### 1. Install
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
+# optional API extras
+pip install -e '.[api]'
+```
+
+On macOS, LightGBM needs OpenMP: `brew install libomp`.
+
+### 2. Bootstrap historical observations
+
+```bash
+python scripts/bootstrap_historical.py --tasks-per-language 200
+```
+
+### 3. Build features → matrix → train → evaluate
+
+```bash
+# Feature Parquet (BGE-small embeddings by default)
+python -m switchboard.training.build_training_dataset
+
+# Dense LightGBM matrix (min 4 models / task)
+python -m switchboard.training.prepare_matrix
+
+# Pointwise regressor (best research ablation drops cost/latency/context)
+python -m switchboard.training.train_router --ablation no_ops
+python -m switchboard.training.evaluate_router --ablation no_ops
+```
+
+### 4. Production-only path
+
+```bash
+python -m switchboard.training.prepare_matrix --production-only
+python -m switchboard.training.train_router --production-only --ablation no_ops
+python -m switchboard.training.evaluate_router --production-only --ablation no_ops
+
+# Parallel LambdaRank objective (does not replace the pointwise pipeline)
+python -m switchboard.training.train_lambdarank --production-only
+python -m switchboard.training.evaluate_lambdarank --production-only
+```
+
+### 5. Route a prompt
+
+```bash
+python scripts/route_prompt.py --production-only --language rust \
+  "Implement a tokio TCP proxy"
+
+python scripts/route_benchmark.py --production-only
+```
+
+### 6. Serve the API
+
+```bash
+uvicorn api.main:app --reload --port 8000
+```
+
+```bash
+curl -X POST localhost:8000/route \
+  -H "Content-Type: application/json" \
+  -d '{
+    "language": "rust",
+    "policy": "cost",
+    "prompt": "Write a tokio TCP proxy..."
+  }'
+```
 
 ---
 
@@ -84,318 +166,55 @@ This allows:
 
 ```text
 switchboard/
-├── api/               # OpenAI-compatible edge proxy
+├── api/                         # FastAPI /route + health
 ├── switchboard/
-│   ├── providers/    # OpenAI / Anthropic / Ollama adapters
-│   ├── features/     # embeddings + feature extraction
-│   ├── evaluation/   # scoring pipelines
-│   ├── training/     # train / validate / promote
-│   ├── ranking/      # LightGBM inference + policy optimizer
-│   ├── routing/      # online routing engine
-│   └── telemetry/    # logging + storage
-├── datasets/         # raw / generated / processed data
-├── artifacts/        # trained router models
-├── jobs/             # offline generation + retraining jobs
-└── tests/
+│   ├── features/extractors/     # prompt, structural, complexity, embeddings, model registry
+│   ├── training/                # matrix prep, pointwise + LambdaRank train/eval
+│   ├── ranking/                 # RouterInference, production model set, policies
+│   ├── datasets/historical/     # MultiPL-E + LiveCodeBench loaders
+│   └── ...
+├── scripts/                     # bootstrap, route_prompt, route_benchmark
+├── benchmarks/probes.yaml       # curated routing probes
+├── models/registry.yaml         # cost / latency / context metadata
+├── datasets/processed/          # train / features / matrices (gitignored parquet)
+└── artifacts/                   # trained models + reports (mostly gitignored)
 ```
 
 ---
 
-## The intelligence loop
+## Evaluation metrics
 
-### 1. Generate responses
+Primary **task-level** metrics (not row RMSE):
 
-For each benchmark prompt:
+* **Router score** — mean actual score of `argmax(predicted)` per task
+* **Best fixed** — coverage-gated available-best policy (≥95% task coverage)
+* **Oracle** — mean of per-task max actual score
+* **Headroom captured** — `(router − best_fixed) / (oracle − best_fixed)`
 
-```python
-for model in MODELS:
-    response = generate(model, prompt)
-```
-
-### 2. Evaluate responses
-
-For coding tasks:
-
-* compilation,
-* linting,
-* type checking,
-* unit tests,
-* optional mutation testing.
-
-### 3. Train the router
-
-The router learns:
-
-```python
-P(task_success | request_features, model_features)
-```
-
-### 4. Route future requests
-
-At inference time:
-
-```python
-scores = rank_models(prompt)
-selected = optimize(scores, policy="balanced")
-```
-
-### 5. Continuously improve
-
-A small percentage of requests are evaluated against **all candidate models**:
-
-```python
-if random() < 0.01:
-    shadow_evaluate(prompt)
-```
-
-The resulting outcomes become new training data.
-
----
-
-## Current focus
-
-The router is trained entirely from **historical benchmark results**, so no model API is
-called and no inference is paid for during development. Two public sources are ingested:
-
-| Source                                                                                          | Coverage                                                | Signal              |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------- |
-| [MultiPL-E](https://huggingface.co/datasets/nuprl/MultiPL-E-completions)                        | HumanEval + MBPP translated into 19 languages, 8 models | execution exit status |
-| [LiveCodeBench](https://github.com/LiveCodeBench/submissions)                                   | Python competitive programming, 5 frontier models       | `pass@1`            |
-
-Together these give a **200-tasks-per-language** matrix across Python, TypeScript,
-JavaScript, Go, Rust, Java, C++, C#, PHP, Ruby, Bash, Scala, Swift, Lua, R, Julia, Perl,
-Racket, and D — roughly 29,000 scored `(task, model)` pairs.
-
-Labels are execution-based rather than LLM-judged, which keeps the quality signal
-deterministic. Because a single problem is translated into every language, the ranker can
-learn genuinely language-specific strengths: in the current matrix DeepSeek-Coder scores
-0.38 mean pass rate on Rust against CodeGen's 0.04, while CodeLlama is markedly stronger
-on TypeScript than on Go.
-
----
-
-## Quick start
-
-### 1. Install dependencies
-
-```bash
-uv sync
-```
-
-### 2. Configure providers
-
-Create `.env`:
-
-```env
-OPENAI_API_KEY=...
-ANTHROPIC_API_KEY=...
-```
-
-### 3. Bootstrap the historical matrix
-
-Downloads already-scored `(task, model)` outcomes for 19 languages. Only the columns
-Switchboard needs are streamed, so this costs a few MB of disk and no API calls:
-
-```bash
-python scripts/bootstrap_historical.py --tasks-per-language 200
-```
-
-Narrow it down while iterating:
-
-```bash
-python scripts/bootstrap_historical.py --sources multipl_e --languages ts go rs
-```
-
-### 4. (Optional) Generate and evaluate live responses
-
-Only needed to extend the matrix with models or task types no public benchmark covers —
-refactoring, review, documentation. This *does* spend API credits:
-
-```bash
-python jobs/generate_responses.py
-python jobs/evaluate_responses.py
-```
-
-### 5. Build the training set
-
-```bash
-python jobs/build_training_set.py
-```
-
-### 6. Train the router
-
-```bash
-python scripts/run_training.py
-```
-
-### 7. Start the intelligent proxy
-
-```bash
-uvicorn api.main:app --reload --port 8787
-```
-
-Configure Cursor / Aider / Continue to use:
-
-```text
-http://localhost:8787/v1
-```
-
----
-
-## Example
-
-### Request
-
-```json
-{
-  "model": "auto",
-  "messages": [
-    {
-      "role": "user",
-      "content": "Generate unit tests for retry logic in payment_retry.py"
-    }
-  ]
-}
-```
-
-### Router output
-
-```json
-{
-  "selected_model": "claude-sonnet-4",
-  "predicted_quality": 0.93,
-  "expected_cost_saving_vs_gpt5": 0.42,
-  "policy": "balanced"
-}
-```
-
----
-
-## Routing policies
-
-Switchboard separates **prediction** from **optimization**.
-
-### Quality-first
-
-```yaml
-quality: 0.85
-cost: 0.05
-latency: 0.10
-```
-
-### Balanced
-
-```yaml
-quality: 0.70
-cost: 0.20
-latency: 0.10
-```
-
-### Cost-saver
-
-```yaml
-quality: 0.50
-cost: 0.40
-latency: 0.10
-```
-
-Policies can be changed **without retraining the router**.
-
----
-
-## Regret analysis
-
-The key evaluation metric is **routing regret**:
-
-```text
-regret =
-best_actual_model_score
--
-selected_model_score
-```
-
-A perfect router has:
-
-```text
-mean_regret = 0
-```
-
-Switchboard tracks:
-
-* mean regret,
-* p95 regret,
-* cost-adjusted regret,
-* quality improvement vs best fixed model.
-
----
-
-## Roadmap
-
-### Week 1
-
-* [x] Dataset generation
-* [x] Multi-model evaluation
-* [x] Feature extraction
-* [x] LightGBM router
-* [x] Pareto policy optimization
-* [x] OpenAI-compatible proxy
-* [x] Shadow evaluation
-* [x] Retraining + regret comparison
-
-### Next milestones
-
-* [ ] Repository-aware Git sidecar
-* [ ] Sandboxed execution harness
-* [ ] Firecracker isolation
-* [ ] Bayesian confidence-aware routing
-* [ ] Learning-to-rank (LambdaRank)
-* [ ] Online exploration strategies
-* [ ] Grafana / OpenTelemetry observability
-
----
-
-## Tech stack
-
-| Area         | Technology                 |
-| ------------ | -------------------------- |
-| Edge proxy   | FastAPI + uvicorn + uvloop |
-| LLM adapters | LiteLLM                    |
-| Embeddings   | BGE Small                  |
-| ML           | LightGBM                   |
-| Database     | PostgreSQL + pgvector      |
-| Queue        | NATS JetStream             |
-| Cache        | Redis                      |
-| Evaluation   | pytest / ruff / mypy       |
-| Dashboard    | Next.js + Recharts         |
+LambdaRank reports also include top-1 / top-3 oracle hit rate and mean oracle gap.
 
 ---
 
 ## Design principles
 
-### Deterministic evaluation first
-
-Whenever possible, prefer **execution-based signals** over subjective LLM judging.
-
-### Recommendation-system architecture
-
-Treat model routing as a **ranking problem**, not a prompt-classification problem.
-
-### Separate serving from learning
-
-* **Online path** → fast, cheap, predictable.
-* **Offline path** → slow, expensive, truth-generating.
-
-### Policy is not the model
-
-Business trade-offs (quality vs cost vs latency) belong in the **policy optimizer**, not in the trained ranker.
+* Prefer **execution-based** labels over LLM judges.
+* Score every `(request, model)` pair — ranking, not single-label classification.
+* Keep **policy** (quality vs cost vs latency) outside the trained scorer.
+* Keep pointwise and LambdaRank pipelines **parallel** so they can be compared.
 
 ---
 
-## Status
+## Roadmap
 
-Switchboard is currently an **experimental intelligent routing platform** focused on validating the recommendation-system approach to LLM selection for coding workflows.
-
-The long-term objective is to provide a continuously-learning routing layer that can improve **quality, accuracy, and cost efficiency simultaneously** as more evaluation data is collected.
+* [x] Historical multi-language training matrix
+* [x] Feature pipeline + LightGBM pointwise router
+* [x] Production-only training / serving candidate set
+* [x] LambdaRank (NDCG@1) production pipeline
+* [x] CLI + FastAPI `/route`
+* [ ] Stronger code-aware embeddings (Jina blocked on transformers 5.x)
+* [ ] Confidence-calibrated production cascade targeting >40% headroom
+* [ ] Repository-aware Git sidecar
+* [ ] Online shadow evaluation loop
 
 ---
 

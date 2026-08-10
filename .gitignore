@@ -44,6 +44,16 @@ artifacts/models/*
 !artifacts/models/.gitkeep
 artifacts/reports/*
 !artifacts/reports/.gitkeep
+artifacts/router_lgbm.txt
+artifacts/feature_importance.csv
+artifacts/train_metrics.json
+artifacts/router_report.json
+artifacts/split_manifest.json
+artifacts/ablations/
+artifacts/production/
+artifacts/probe_benchmark.json
+artifacts/probe_benchmark_production.json
+datasets/processed/*.meta.json
 
 # Notebooks checkpoints
 .ipynb_checkpoints/
