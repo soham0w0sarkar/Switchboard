@@ -59,10 +59,19 @@ inference:
 ranker:
   algorithm: lightgbm
   target: score
-  artifact_dir: artifacts/models
-  validation_fraction: 0.15
+  artifact_dir: artifacts
+  model_path: artifacts/router_lgbm.txt
+  importance_path: artifacts/feature_importance.csv
+  metrics_path: artifacts/train_metrics.json
+  report_path: artifacts/router_report.json
+  matrix: datasets/processed/router_matrix.parquet
+  features: datasets/processed/train_features.parquet
+  min_models_per_task: 4
+  test_size: 0.20
   seed: 42
 
 processed:
   train: datasets/processed/train.parquet
   validation: datasets/processed/validation.parquet
+  features: datasets/processed/train_features.parquet
+  matrix: datasets/processed/router_matrix.parquet

@@ -1,0 +1,139 @@
+# Model serving metadata used by feature extraction.
+# cost_per_1m_tokens is the blended estimate used for ranking features.
+# Historical MultiPL-E / LiveCodeBench ids are included so offline training
+# can join features without inventing zeros.
+
+models:
+  # --- Requesty free-tier fleet (online routing) ---
+  - id: google/gemma-4-31b-it
+    provider: requesty
+    role: generalist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 1800
+    max_context_tokens: 8192
+
+  - id: poolside/laguna-m.1
+    provider: requesty
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 2200
+    max_context_tokens: 8192
+
+  - id: poolside/laguna-xs.2
+    provider: requesty
+    role: code_fast
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 900
+    max_context_tokens: 8192
+
+  - id: nvidia/nemotron-3-nano-30b-a3b
+    provider: requesty
+    role: efficient
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 1400
+    max_context_tokens: 32768
+
+  - id: nvidia/nemotron-3-super-120b-a12b
+    provider: requesty
+    role: long_context
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 3200
+    max_context_tokens: 131072
+
+  # --- LiveCodeBench frontier submissions ---
+  - id: GPT-4O-mini-2024-07-18
+    provider: openai
+    role: generalist
+    cost_per_1m_tokens: 0.375
+    avg_latency_ms: 1200
+    max_context_tokens: 128000
+
+  - id: GPT-4O-2024-08-06
+    provider: openai
+    role: generalist
+    cost_per_1m_tokens: 6.25
+    avg_latency_ms: 1800
+    max_context_tokens: 128000
+
+  - id: Claude-3.5-Sonnet-20241022
+    provider: anthropic
+    role: code_specialist
+    cost_per_1m_tokens: 9.0
+    avg_latency_ms: 2100
+    max_context_tokens: 200000
+
+  - id: DeepSeek-V3
+    provider: deepseek
+    role: code_specialist
+    cost_per_1m_tokens: 0.685
+    avg_latency_ms: 2500
+    max_context_tokens: 64000
+
+  - id: Qwen2.5-Coder-Ins-32B
+    provider: qwen
+    role: code_specialist
+    cost_per_1m_tokens: 0.8
+    avg_latency_ms: 2800
+    max_context_tokens: 32768
+
+  # --- MultiPL-E historical models ---
+  - id: davinci
+    provider: openai
+    role: legacy
+    cost_per_1m_tokens: 20.0
+    avg_latency_ms: 3500
+    max_context_tokens: 4096
+
+  - id: cushman001
+    provider: openai
+    role: legacy
+    cost_per_1m_tokens: 2.0
+    avg_latency_ms: 1500
+    max_context_tokens: 2048
+
+  - id: incoder
+    provider: facebook
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 2000
+    max_context_tokens: 2048
+
+  - id: codegen
+    provider: salesforce
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 1800
+    max_context_tokens: 2048
+
+  - id: codellama_13b_base
+    provider: meta
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 2400
+    max_context_tokens: 16384
+
+  - id: CodeLlama_34b_base
+    provider: meta
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 4200
+    max_context_tokens: 16384
+
+  - id: starcoder2_15b
+    provider: bigcode
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 3000
+    max_context_tokens: 16384
+
+  - id: deepseekcoder_v2lite_base
+    provider: deepseek
+    role: code_specialist
+    cost_per_1m_tokens: 0.0
+    avg_latency_ms: 2200
+    max_context_tokens: 16384
+
+defaults:
+  cost_per_1m_tokens: 0.0
+  avg_latency_ms: 2000
+  max_context_tokens: 8192
