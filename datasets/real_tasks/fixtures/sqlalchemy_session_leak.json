@@ -1,0 +1,14 @@
+{
+  "task_id": "sqlalchemy_session_leak",
+  "language": "python",
+  "prompt": "Fix SessionUnit so it always closes the session, even when the unit of work raises. Use try/finally (or a context manager) to prevent session leaks.",
+  "files": {
+    "app.py": "class FakeSession:\n    def __init__(self) -> None:\n        self.closed = False\n        self.commits = 0\n\n    def commit(self) -> None:\n        self.commits += 1\n\n    def close(self) -> None:\n        self.closed = True\n\n\nclass SessionUnit:\n    def __init__(self, session: FakeSession) -> None:\n        self.session = session\n\n    def run(self, work):\n        \"\"\"Run ``work(session)`` then commit/close.\n\n        BUG: if work raises, close() is skipped and the session leaks.\n        \"\"\"\n        result = work(self.session)\n        self.session.commit()\n        self.session.close()\n        return result\n",
+    "test_app.py": "import pytest\n\nfrom app import FakeSession, SessionUnit\n\n\ndef test_successful_unit_commits_and_closes():\n    session = FakeSession()\n    unit = SessionUnit(session)\n    assert unit.run(lambda s: 42) == 42\n    assert session.commits == 1\n    assert session.closed is True\n\n\ndef test_failed_unit_still_closes_session():\n    session = FakeSession()\n    unit = SessionUnit(session)\n\n    def boom(_session):\n        raise RuntimeError(\"db error\")\n\n    with pytest.raises(RuntimeError, match=\"db error\"):\n        unit.run(boom)\n    assert session.closed is True\n"
+  },
+  "test_command": "python -m pytest -q",
+  "lint_command": null,
+  "build_command": null,
+  "target_file": "app.py",
+  "metadata": {}
+}

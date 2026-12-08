@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Switchboard Real Editor Trace Collector</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --text: #e7eef7;
+      --muted: #8aa0b8;
+      --accent: #3dd6c6;
+      --warn: #f0b429;
+      --border: #2b3642;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1b2733, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.6rem; }
+    p { color: var(--muted); }
+    .grid { display: grid; gap: 16px; grid-template-columns: 1.2fr 0.8fr; }
+    .card {
+      background: color-mix(in srgb, var(--panel) 92%, black);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    textarea, select, input {
+      width: 100%;
+      background: #101820;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    button {
+      background: var(--accent);
+      color: #04221f;
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 8px;
+    }
+    button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .quota { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .quota div {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 0.85rem;
+    }
+    .quota .done { color: var(--accent); }
+    .quota .todo { color: var(--warn); }
+    pre {
+      background: #0b1015;
+      border-radius: 10px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 360px;
+      font-size: 0.8rem;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Switchboard Real Editor Trace Collector</h1>
+  <p>Resumable, quota-aware collector for coding assistant traces. Progress is saved in localStorage.</p>
+
+  <div class="grid">
+    <section class="card">
+      <label for="category">Category</label>
+      <select id="category"></select>
+
+      <label for="language">Language</label>
+      <select id="language">
+        <option>typescript</option>
+        <option>python</option>
+        <option>javascript</option>
+        <option>go</option>
+        <option>rust</option>
+        <option>sql</option>
+      </select>
+
+      <label for="model">Model</label>
+      <input id="model" value="google/gemini-2.5-pro" />
+
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" placeholder="Paste the editor prompt..."></textarea>
+
+      <label for="response">Model response</label>
+      <textarea id="response" placeholder="Paste the assistant response..."></textarea>
+
+      <label for="latency">Latency (ms)</label>
+      <input id="latency" type="number" value="3000" />
+
+      <button id="save">Save observation</button>
+      <button class="secondary" id="export">Export JSON</button>
+      <button class="secondary" id="reset">Reset progress</button>
+    </section>
+
+    <aside class="card">
+      <h3>Quota progress</h3>
+      <div class="quota" id="quota"></div>
+      <h3>Preview</h3>
+      <pre id="preview">[]</pre>
+    </aside>
+  </div>
+
+  <script>
+    const TARGETS = {
+      debugging: 20,
+      refactoring: 15,
+      frontend: 15,
+      backend: 15,
+      sql_analytics: 10,
+      systems: 10,
+      devops: 5,
+      testing: 5,
+      performance: 5,
+    };
+    const STORAGE_KEY = "switchboard.real_editor_traces_v1";
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"observations":[]}');
+      } catch {
+        return { observations: [] };
+      }
+    }
+
+    function saveState(state) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function counts(state) {
+      const out = Object.fromEntries(Object.keys(TARGETS).map((k) => [k, 0]));
+      for (const row of state.observations) {
+        if (row.task_type in out) out[row.task_type] += 1;
+      }
+      return out;
+    }
+
+    function render() {
+      const state = loadState();
+      const c = counts(state);
+      const quota = document.getElementById("quota");
+      quota.innerHTML = Object.entries(TARGETS).map(([k, target]) => {
+        const have = c[k] || 0;
+        const cls = have >= target ? "done" : "todo";
+        return `<div class="${cls}"><strong>${k}</strong><br/>${have} / ${target}</div>`;
+      }).join("");
+      document.getElementById("preview").textContent = JSON.stringify(state.observations.slice(-8), null, 2);
+
+      const select = document.getElementById("category");
+      if (!select.options.length) {
+        for (const key of Object.keys(TARGETS)) {
+          const opt = document.createElement("option");
+          opt.value = key;
+          opt.textContent = key;
+          select.appendChild(opt);
+        }
+      }
+    }
+
+    document.getElementById("save").onclick = () => {
+      const state = loadState();
+      const category = document.getElementById("category").value;
+      const have = counts(state)[category] || 0;
+      if (have >= TARGETS[category]) {
+        alert(`Quota already met for ${category}`);
+        return;
+      }
+      const idx = String(have + 1).padStart(3, "0");
+      const row = {
+        task_id: `${category}_${idx}`,
+        prompt: document.getElementById("prompt").value.trim(),
+        language: document.getElementById("language").value,
+        task_type: category,
+        model: document.getElementById("model").value.trim(),
+        response: document.getElementById("response").value.trim(),
+        latency_ms: Number(document.getElementById("latency").value || 0),
+        source: "real",
+        observed_at: new Date().toISOString(),
+      };
+      if (!row.prompt || !row.response || !row.model) {
+        alert("Prompt, response, and model are required");
+        return;
+      }
+      state.observations.push(row);
+      saveState(state);
+      document.getElementById("prompt").value = "";
+      document.getElementById("response").value = "";
+      render();
+    };
+
+    document.getElementById("export").onclick = () => {
+      const state = loadState();
+      const blob = new Blob([JSON.stringify({ schema_version: "v1", observations: state.observations }, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "real_editor_traces_v1.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("reset").onclick = () => {
+      if (confirm("Clear local collector progress?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        render();
+      }
+    };
+
+    render();
+  </script>
+</body>
+</html>

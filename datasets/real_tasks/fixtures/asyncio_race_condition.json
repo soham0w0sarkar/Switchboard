@@ -1,0 +1,14 @@
+{
+  "task_id": "asyncio_race_condition",
+  "language": "python",
+  "prompt": "Fix the race condition in Counter.increment. Concurrent increments should not lose updates; protect the shared state.",
+  "files": {
+    "app.py": "import asyncio\n\n\nclass Counter:\n    def __init__(self) -> None:\n        self.value = 0\n        # BUG: missing lock causes lost updates under concurrency.\n\n    async def increment(self) -> None:\n        current = self.value\n        await asyncio.sleep(0)\n        self.value = current + 1\n",
+    "test_app.py": "import asyncio\n\nfrom app import Counter\n\n\ndef test_concurrent_increments_are_atomic():\n    async def run() -> int:\n        counter = Counter()\n        await asyncio.gather(*[counter.increment() for _ in range(50)])\n        return counter.value\n\n    assert asyncio.run(run()) == 50\n"
+  },
+  "test_command": "python -m pytest -q",
+  "lint_command": null,
+  "build_command": null,
+  "target_file": "app.py",
+  "metadata": {}
+}

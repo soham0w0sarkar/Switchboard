@@ -1,0 +1,14 @@
+{
+  "task_id": "pandas_groupby_edge_case",
+  "language": "python",
+  "prompt": "Fix average_score so empty groups and NaN scores are handled. Empty input should return an empty dict; NaN scores should be ignored.",
+  "files": {
+    "app.py": "def average_score(rows: list[dict]) -> dict[str, float]:\n    \"\"\"Return mean score per group.\n\n    BUG: crashes on empty input and treats missing scores as 0.\n    \"\"\"\n    totals: dict[str, float] = {}\n    counts: dict[str, int] = {}\n    for row in rows:\n        group = row[\"group\"]\n        score = float(row[\"score\"])\n        totals[group] = totals.get(group, 0.0) + score\n        counts[group] = counts.get(group, 0) + 1\n    return {group: totals[group] / counts[group] for group in totals}\n",
+    "test_app.py": "from app import average_score\n\n\ndef test_basic_average():\n    rows = [\n        {\"group\": \"a\", \"score\": 2.0},\n        {\"group\": \"a\", \"score\": 4.0},\n        {\"group\": \"b\", \"score\": 10.0},\n    ]\n    assert average_score(rows) == {\"a\": 3.0, \"b\": 10.0}\n\n\ndef test_empty_input():\n    assert average_score([]) == {}\n\n\ndef test_nan_scores_ignored():\n    rows = [\n        {\"group\": \"a\", \"score\": float(\"nan\")},\n        {\"group\": \"a\", \"score\": 4.0},\n        {\"group\": \"b\", \"score\": None},\n    ]\n    assert average_score(rows) == {\"a\": 4.0}\n"
+  },
+  "test_command": "python -m pytest -q",
+  "lint_command": null,
+  "build_command": null,
+  "target_file": "app.py",
+  "metadata": {}
+}

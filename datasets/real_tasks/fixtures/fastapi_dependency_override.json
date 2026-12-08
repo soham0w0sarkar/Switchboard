@@ -1,0 +1,14 @@
+{
+  "task_id": "fastapi_dependency_override",
+  "language": "python",
+  "prompt": "Fix settings provider for FastAPI-style dependency overrides. get_settings must return a defensive copy, and set_settings must fully replace provider state for tests.",
+  "files": {
+    "app.py": "_SETTINGS = {\"api_key\": \"prod-secret\"}\n\n\ndef get_settings() -> dict:\n    \"\"\"Return application settings.\n\n    BUG: returns the live mapping, so callers can mutate production state.\n    \"\"\"\n    return _SETTINGS\n\n\ndef set_settings(values: dict) -> None:\n    \"\"\"Override settings for tests.\n\n    BUG: only updates existing keys; new keys from overrides are dropped.\n    \"\"\"\n    for key, value in values.items():\n        if key in _SETTINGS:\n            _SETTINGS[key] = value\n",
+    "test_app.py": "import app\nfrom app import get_settings, set_settings\n\n\ndef setup_function():\n    app._SETTINGS = {\"api_key\": \"prod-secret\"}\n\n\ndef test_default_settings():\n    assert get_settings()[\"api_key\"] == \"prod-secret\"\n\n\ndef test_dependency_override_adds_keys_and_isolates_mutations():\n    set_settings({\"api_key\": \"test-secret\", \"debug\": True})\n    settings = get_settings()\n    assert settings[\"api_key\"] == \"test-secret\"\n    assert settings[\"debug\"] is True\n    settings[\"api_key\"] = \"mutated\"\n    assert get_settings()[\"api_key\"] == \"test-secret\"\n"
+  },
+  "test_command": "python -m pytest -q",
+  "lint_command": null,
+  "build_command": null,
+  "target_file": "app.py",
+  "metadata": {}
+}

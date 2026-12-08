@@ -1,0 +1,14 @@
+{
+  "task_id": "pytest_email_join_bug",
+  "language": "python",
+  "prompt": "Fix the KeyError when email is NULL after a LEFT JOIN. normalize_email should return None for missing/NULL emails instead of crashing.",
+  "files": {
+    "app.py": "def normalize_email(row: dict) -> str | None:\n    \"\"\"Return a lowercased email, or None when missing.\n\n    BUG: assumes the email key always exists and is a string.\n    \"\"\"\n    return row[\"email\"].lower()\n",
+    "test_app.py": "from app import normalize_email\n\n\ndef test_present_email():\n    assert normalize_email({\"email\": \"Ada@Example.com\"}) == \"ada@example.com\"\n\n\ndef test_null_email_after_left_join():\n    # LEFT JOIN can produce NULL/missing email values.\n    assert normalize_email({\"email\": None}) is None\n    assert normalize_email({}) is None\n"
+  },
+  "test_command": "python -m pytest -q",
+  "lint_command": null,
+  "build_command": null,
+  "target_file": "app.py",
+  "metadata": {}
+}
