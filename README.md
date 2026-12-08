@@ -1,236 +1,258 @@
 # Switchboard
 
-**Repository-aware intelligent model routing for coding agents**
+**AI-first multi-model routing for coding assistants.**
 
-Switchboard treats LLM selection as a **recommendation / ranking** problem. It learns from
-execution-scored `(task, model)` outcomes and predicts which candidate is most likely to
-succeed for a coding prompt, with optional cost and latency policies on top.
-
----
-
-## Results (current)
-
-On the multi-language historical holdout (MultiPL-E + LiveCodeBench, pointwise LightGBM,
-`no_ops` ablation):
-
-| Metric | Value |
-| --- | --- |
-| Headroom captured vs fair best-fixed | **33.2%** |
-| Router score | 0.440 |
-| Best fixed (available-best) | 0.390 |
-| Oracle | 0.541 |
-
-Production-only (5 deployable LCB models, frozen 701/176 task split) is harder: Claude is
-already near the fixed baseline. Generic-embedding pointwise residual captures **−2.7%**
-headroom and generic LambdaRank captures **−0.9%**. The best isolated experiment,
-LambdaRank with the first 384 dimensions of `Salesforce/SweRankEmbed-Small`, scores
-**0.4705 vs Claude-fixed 0.4580** and captures **9.8%** headroom.
-
-Both calibrated Claude-default cascades currently fail the shipping gates and remain
-disabled: neither produces enough high-precision switches on the frozen test set.
+Switchboard scores a coding prompt against a production candidate set, then picks a
+model under a cost / quality / latency policy. The v1 release ships a LambdaRank
+router with SweRank-384 embeddings, a FastAPI gateway, a React dashboard, BYOK
+provider keys, telemetry, and a gated online training loop.
 
 ---
 
-## Why?
-
-A fixed model strategy is inefficient:
+## Architecture
 
 ```text
-1,000,000 requests → always the same frontier model
+┌──────────────────────────────────────────────────────────────────┐
+│  Clients                                                         │
+│    React dashboard  ·  CLI (route_prompt)  ·  HTTP /route         │
+└───────────────────────────────┬──────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────┐
+│  FastAPI gateway (`api/main.py`)                                 │
+│    /route  /explain  /feedback  /models  /metrics  /policies     │
+│    /providers/key  /providers/status  /health                    │
+└───────┬───────────────────────────────┬──────────────────────────┘
+        │                               │
+        ▼                               ▼
+┌───────────────────────┐    ┌─────────────────────────────────────┐
+│  RouterInference      │    │  Side services                      │
+│  (release/vN bundle)  │    │    ProviderKeyStore (Fernet BYOK)   │
+│                       │    │    TelemetryStore (JSONL logs)      │
+│  1. prompt / struct / │    └──────────────────┬──────────────────┘
+│     complexity feats  │                       │
+│  2. SweRank-384 embed │                       ▼
+│  3. model registry    │         logs/router_events.jsonl
+│  4. LambdaRank score  │         logs/router_feedback.jsonl
+│  5. confidence gap    │                       │
+└───────────┬───────────┘                       ▼
+            │                     ┌─────────────────────────────────┐
+            ▼                     │  Online loop (gated)            │
+┌───────────────────────┐         │  ingest traces → hybrid matrix  │
+│  Policy optimizer     │         │  train_lambdarank → evaluate    │
+│  preset or Cost↔Qual  │         │  promote release/vN iff Δ≥0.002 │
+│  utility = q·Q−c·C−l·L│         └──────────────────┬──────────────┘
+└───────────┬───────────┘                            │
+            ▼                                        ▼
+   recommended model +                    release/latest.json
+   ranked candidates                      release/vN/{router,schema,…}
 ```
 
-Switchboard aims for:
+**Serving path:** load `release/latest.json` → score the production candidate set → apply policy weights → return recommendation + alternatives.
 
-```text
-1,000,000 requests
-   ↓
-score every (prompt, model)
-   ↓
-pick under a quality / cost / latency policy
-```
-
----
-
-## High-level architecture
-
-```text
-Prompt
-   ↓
-Feature Extraction (prompt + structure + complexity + embeddings + model registry)
-   ↓
-Candidate Models
-   ↓
-Quality model (pointwise LightGBM)  or  LambdaRank (NDCG@1)
-   ↓
-Policy (quality / cost / latency) + optional production guard
-   ↓
-Selected Model
-```
-
-Serving surfaces:
-
-* CLI: `scripts/route_prompt.py`
-* Probe matrix: `scripts/route_benchmark.py`
-* HTTP: `POST /route` via FastAPI (`api/main.py`)
-
----
-
-## Training data
-
-The router is trained from **historical benchmark results** (no paid inference for labels):
-
-| Source | Coverage | Signal |
-| --- | --- | --- |
-| [MultiPL-E](https://huggingface.co/datasets/nuprl/MultiPL-E-completions) | HumanEval + MBPP → 19 languages | execution exit status |
-| [LiveCodeBench](https://github.com/LiveCodeBench/submissions) | Python competitive programming | `pass@1` |
-
-Production candidate set (serving + `--production-only` training):
-
-* `Claude-3.5-Sonnet-20241022`
-* `DeepSeek-V3`
-* `GPT-4O-2024-08-06`
-* `GPT-4O-mini-2024-07-18`
-* `Qwen2.5-Coder-Ins-32B`
+**Learning path:** `/route` + `/feedback` append JSONL → hybrid dataset builder → `python -m switchboard.training.online_train` → promote only when holdout router score improves by at least `0.002`.
 
 ---
 
 ## Quick start
 
-### 1. Install
+### One-command demo (Docker)
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e '.[dev]'
-# optional API extras
-pip install -e '.[api]'
+./run_demo.sh
 ```
 
-On macOS, LightGBM needs OpenMP: `brew install libomp`.
+### One-command demo (no Docker)
 
-### 2. Bootstrap historical observations
+Runs the API and dashboard directly on the host — use this when Docker is unavailable:
 
 ```bash
-python scripts/bootstrap_historical.py --tasks-per-language 200
+./run_demo_local.sh
 ```
 
-### 3. Build features → matrix → train → evaluate
+| Service   | URL                   |
+| --------- | --------------------- |
+| Dashboard | http://localhost:3000 |
+| API       | http://localhost:8000 |
+| Docs      | http://localhost:8000/docs |
+
+### Local API only
 
 ```bash
-# Feature Parquet (BGE-small embeddings by default)
-python -m switchboard.training.build_training_dataset
-
-# Dense LightGBM matrix (min 4 models / task)
-python -m switchboard.training.prepare_matrix
-
-# Pointwise regressor (best research ablation drops cost/latency/context)
-python -m switchboard.training.train_router --ablation no_ops
-python -m switchboard.training.evaluate_router --ablation no_ops
-```
-
-### 4. Production-only path
-
-```bash
-python -m switchboard.training.prepare_matrix --production-only
-python -m switchboard.training.train_router --production-only --ablation no_ops
-python -m switchboard.training.evaluate_router --production-only --ablation no_ops
-
-# Parallel LambdaRank objective (does not replace the pointwise pipeline)
-python -m switchboard.training.train_lambdarank --production-only
-python -m switchboard.training.evaluate_lambdarank --production-only
-
-# Leakage-safe Claude-default cascade experiments
-python -m switchboard.training.calibrate_cascade --production-only
-python -m switchboard.training.train_pairwise_claude --production-only
-python -m switchboard.training.evaluate_cascade --strategy gap --production-only
-python -m switchboard.training.evaluate_cascade --strategy pairwise --production-only
-```
-
-### 5. Route a prompt
-
-```bash
-python scripts/route_prompt.py --production-only --language rust \
-  "Implement a tokio TCP proxy"
-
-python scripts/route_benchmark.py --production-only
-```
-
-### 6. Serve the API
-
-```bash
+python -m pip install -e ".[api]"
+export SWITCHBOARD_FORCE_MOCK=1   # optional fast demo without loading SweRank
 uvicorn api.main:app --reload --port 8000
 ```
+
+### Dashboard only
+
+```bash
+cd dashboard
+npm install
+VITE_API_BASE=http://localhost:8000 npm run dev
+```
+
+---
+
+## API example
 
 ```bash
 curl -X POST localhost:8000/route \
   -H "Content-Type: application/json" \
   -d '{
-    "language": "rust",
-    "policy": "cost",
-    "prompt": "Write a tokio TCP proxy..."
+    "prompt": "Implement a debounced SSR-safe React localStorage hook",
+    "language": "typescript",
+    "policy": "balanced_default"
   }'
 ```
 
+Response shape:
+
+```json
+{
+  "recommended_model": "DeepSeek-V3",
+  "predicted_quality": 0.4705,
+  "estimated_cost_per_1m": 2.66,
+  "estimated_latency_ms": 2410,
+  "confidence": "moderate",
+  "candidate_models": []
+}
+```
+
+### Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Router / embedding / policy status |
+| `GET` | `/models` | Production candidate set |
+| `GET` | `/metrics` | Benchmark + release metadata |
+| `GET` | `/policies` | Utility weight presets |
+| `POST` | `/route` | Recommend a model |
+| `POST` | `/explain` | Feature contributions + utility breakdown |
+| `POST` | `/feedback` | Outcome feedback for online learning |
+| `POST` | `/providers/key` | Save encrypted BYOK key |
+| `GET` | `/providers/status` | Connection status (masked keys only) |
+
 ---
 
-## Repository structure
+## Dashboard
+
+The React dashboard (`dashboard/`) includes:
+
+* Prompt + language + task type controls
+* Policy presets and a Cost ↔ Quality slider
+* Recommendation card (model, confidence, quality, cost, latency)
+* Alternatives table
+* Recharts Pareto scatter (cost × quality)
+* BYOK provider cards with `localStorage` UI persistence
+
+![Dashboard](docs/dashboard.png)
+
+> If `docs/dashboard.png` is missing, open http://localhost:3000 after `./run_demo.sh` and capture a screenshot there.
+
+---
+
+## Production benchmark
+
+Frozen production holdout (176 tasks, SweRank-384 LambdaRank release):
+
+| Metric | Value |
+| --- | --- |
+| Router | **0.4705** |
+| Claude fixed | 0.4580 |
+| Oracle | 0.5858 |
+| Headroom captured | **9.8%** |
+
+### Cost vs quality
+
+| Policy | Quality | Cost / 1M |
+| --- | --- | --- |
+| Always Claude | 0.4580 | $9.00 |
+| Switchboard Balanced | 0.4591 | $2.28 |
+| Switchboard Quality | **0.4705** | **$2.66** |
+
+> **~70–75% lower estimated inference cost while matching or exceeding the Claude-only baseline on the held-out production benchmark.**
+
+Policy presets:
+
+| Preset | Quality | Cost | Latency |
+| --- | --- | --- | --- |
+| `ultra_cheap` | 0.30 | 0.70 | 0.00 |
+| `balanced_default` | 0.60 | 0.30 | 0.10 |
+| `quality` | 0.85 | 0.10 | 0.05 |
+| `fastest` | 0.50 | 0.10 | 0.40 |
+
+---
+
+## Online learning workflow
+
+1. Every `/route` call appends to `logs/router_events.jsonl`
+2. Clients submit outcomes to `POST /feedback` → `logs/router_feedback.jsonl`
+3. Collect real editor traces with `scripts/collect_real_traces.html`
+4. Ingest traces:
+
+```bash
+python scripts/ingest_real_traces.py path/to/export.json
+python scripts/build_hybrid_dataset.py
+```
+
+5. Retrain with a promotion gate (+0.002 router score minimum):
+
+```bash
+python -m switchboard.training.online_train
+```
+
+Successful runs promote `release/vN` and update `release/latest.json`. Failures leave the current release untouched.
+
+---
+
+## Release snapshot
 
 ```text
-switchboard/
-├── api/                         # FastAPI /route + health
-├── switchboard/
-│   ├── features/extractors/     # prompt, structural, complexity, embeddings, model registry
-│   ├── training/                # matrix prep, pointwise + LambdaRank train/eval
-│   ├── ranking/                 # RouterInference, production model set, policies
-│   ├── datasets/historical/     # MultiPL-E + LiveCodeBench loaders
-│   └── ...
-├── scripts/                     # bootstrap, route_prompt, route_benchmark
-├── benchmarks/probes.yaml       # curated routing probes
-├── models/registry.yaml         # cost / latency / context metadata
-├── datasets/processed/          # train / features / matrices (gitignored parquet)
-└── artifacts/                   # trained models + reports (mostly gitignored)
+release/
+├── latest.json
+└── v1/
+    ├── manifest.json
+    ├── router.txt
+    ├── report.json
+    ├── cost_quality_report.json
+    └── feature_schema.json
 ```
 
 ---
 
-## Evaluation metrics
+## Security notes (BYOK)
 
-Primary **task-level** metrics (not row RMSE):
-
-* **Router score** — mean actual score of `argmax(predicted)` per task
-* **Best fixed** — coverage-gated available-best policy (≥95% task coverage)
-* **Oracle** — mean of per-task max actual score
-* **Headroom captured** — `(router − best_fixed) / (oracle − best_fixed)`
-
-LambdaRank reports also include top-1 / top-3 oracle hit rate and mean oracle gap.
-
----
-
-## Design principles
-
-* Prefer **execution-based** labels over LLM judges.
-* Score every `(request, model)` pair — ranking, not single-label classification.
-* Keep **policy** (quality vs cost vs latency) outside the trained scorer.
-* Keep pointwise and LambdaRank pipelines **parallel** so they can be compared.
+* Keys are encrypted with Fernet (`SWITCHBOARD_FERNET_KEY`)
+* Full keys are never logged and never returned after save
+* `/providers/status` returns masked keys only (`sk-****abcd`)
 
 ---
 
 ## Roadmap
 
-* [x] Historical multi-language training matrix
-* [x] Feature pipeline + LightGBM pointwise router
-* [x] Production-only training / serving candidate set
-* [x] LambdaRank (NDCG@1) production pipeline
-* [x] CLI + FastAPI `/route`
-* [x] Isolated SweRank + Jina code-embedding experiments
-* [x] Leakage-safe confidence and pairwise Claude-default cascade evaluation
-* [ ] Improve calibrated switch precision enough to enable the cascade
-* [ ] Reach the 25% production headroom target (current best: 9.8%)
+* [x] Production LambdaRank + SweRank-384 release bundle
+* [x] Cost / quality / latency policy optimizer
+* [x] FastAPI production gateway
+* [x] React dashboard + Pareto chart
+* [x] BYOK provider management
+* [x] Real editor-trace collector
+* [x] Hybrid dataset builder
+* [x] Gated online training loop
+* [x] Dockerized one-command demo
+* [ ] Raise production headroom above 25%
+* [ ] Enable high-precision Claude-default cascade in serving
 * [ ] Repository-aware Git sidecar
-* [ ] Online shadow evaluation loop
 
 ---
 
-## License
+## Development
 
-MIT
+```bash
+python -m pip install -e ".[api,dev]"
+pytest -q
+```
+
+Training pipelines under `switchboard/training/train_lambdarank.py` and
+`evaluate_lambdarank.py` are frozen for v1 — online learning orchestrates them
+without modifying their internals.
