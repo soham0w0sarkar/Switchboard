@@ -1,0 +1,116 @@
+{
+  "n_test_tasks": 176,
+  "n_test_rows": 821,
+  "success_threshold": 0.5,
+  "model_dir": "artifacts/experiments/swerank384/lambdarank",
+  "matrix": "datasets/processed/router_matrix_production_swerank384.parquet",
+  "split_manifest": "artifacts/experiments/swerank384/lambdarank/split_manifest.json",
+  "policies": [
+    {
+      "policy": "quality",
+      "quality": 0.47045454545454546,
+      "avg_cost": 2.6644034090909092,
+      "avg_latency": 2409.659090909091,
+      "success_rate": 0.4715909090909091,
+      "cost_per_success": 5.649819277108434,
+      "regret": 0.11534090909090909,
+      "n_tasks": 176
+    },
+    {
+      "policy": "cost_1pt",
+      "quality": 0.46704545454545454,
+      "avg_cost": 2.5682954545454546,
+      "avg_latency": 2415.909090909091,
+      "success_rate": 0.4659090909090909,
+      "cost_per_success": 5.512439024390243,
+      "regret": 0.11875,
+      "n_tasks": 176
+    },
+    {
+      "policy": "cost_2pt",
+      "quality": 0.4625,
+      "avg_cost": 2.473806818181818,
+      "avg_latency": 2420.4545454545455,
+      "success_rate": 0.4659090909090909,
+      "cost_per_success": 5.309634146341463,
+      "regret": 0.12329545454545454,
+      "n_tasks": 176
+    },
+    {
+      "policy": "latency_1pt",
+      "quality": 0.4772727272727273,
+      "avg_cost": 2.853380681818182,
+      "avg_latency": 2400.568181818182,
+      "success_rate": 0.4772727272727273,
+      "cost_per_success": 5.978511904761905,
+      "regret": 0.10852272727272728,
+      "n_tasks": 176
+    },
+    {
+      "policy": "balanced_default",
+      "quality": 0.45909090909090905,
+      "avg_cost": 2.2848295454545453,
+      "avg_latency": 2429.5454545454545,
+      "success_rate": 0.4602272727272727,
+      "cost_per_success": 4.964567901234568,
+      "regret": 0.12670454545454546,
+      "n_tasks": 176
+    },
+    {
+      "policy": "always_claude",
+      "quality": 0.45795454545454545,
+      "avg_cost": 9.0,
+      "avg_latency": 2100.0,
+      "success_rate": 0.45454545454545453,
+      "cost_per_success": 19.8,
+      "regret": 0.1278409090909091,
+      "n_tasks": 176
+    },
+    {
+      "policy": "always_deepseek",
+      "quality": 0.44886363636363635,
+      "avg_cost": 0.685,
+      "avg_latency": 2500.0,
+      "success_rate": 0.44886363636363635,
+      "cost_per_success": 1.5260759493670886,
+      "regret": 0.13693181818181818,
+      "n_tasks": 176
+    },
+    {
+      "policy": "always_gpt4o_mini",
+      "quality": 0.3005681818181818,
+      "avg_cost": 1.625,
+      "avg_latency": 900.0,
+      "success_rate": 0.29545454545454547,
+      "cost_per_success": 5.5,
+      "regret": 0.2852272727272727,
+      "n_tasks": 176
+    },
+    {
+      "policy": "oracle",
+      "quality": 0.5857954545454546,
+      "avg_cost": 1.7448011363636362,
+      "avg_latency": 2229.5454545454545,
+      "success_rate": 0.5909090909090909,
+      "cost_per_success": 2.9527403846153844,
+      "regret": 0.0,
+      "n_tasks": 176
+    }
+  ],
+  "pareto_frontier": [
+    {
+      "policy": "always_deepseek",
+      "quality": 0.44886363636363635,
+      "cost": 0.685
+    },
+    {
+      "policy": "oracle",
+      "quality": 0.5857954545454546,
+      "cost": 1.7448011363636362
+    }
+  ],
+  "pareto_policy_names": [
+    "always_deepseek",
+    "oracle"
+  ]
+}

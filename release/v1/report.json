@@ -1,0 +1,140 @@
+{
+  "n_test_tasks": 176,
+  "n_test_rows": 821,
+  "router_score": 0.47045454545454546,
+  "best_fixed_score": 0.45795454545454545,
+  "best_fixed_model": "Claude-3.5-Sonnet-20241022",
+  "oracle_score": 0.5857954545454546,
+  "regret": 0.1153409090909091,
+  "fixed_regret": 0.12784090909090912,
+  "headroom_captured": 0.09777777777777784,
+  "top1_accuracy": 0.7897727272727273,
+  "top3_contains_oracle": 0.9829545454545454,
+  "mean_oracle_gap": 0.11534090909090909,
+  "mean_ndcg_at_1": 0.5201749639249639,
+  "mean_ndcg_at_3": 0.5813389291999268,
+  "mean_confidence_gap": 0.9402847678547921,
+  "seed": 42,
+  "ablation": "no_ops",
+  "production_only": true,
+  "top_feature_importances": [
+    {
+      "feature": "model",
+      "importance": 369.0,
+      "rank": 1
+    },
+    {
+      "feature": "prompt_length_chars",
+      "importance": 273.0,
+      "rank": 2
+    },
+    {
+      "feature": "emb_1",
+      "importance": 146.0,
+      "rank": 3
+    },
+    {
+      "feature": "emb_172",
+      "importance": 131.0,
+      "rank": 4
+    },
+    {
+      "feature": "emb_7",
+      "importance": 129.0,
+      "rank": 5
+    },
+    {
+      "feature": "prompt_length_words",
+      "importance": 128.0,
+      "rank": 6
+    },
+    {
+      "feature": "emb_4",
+      "importance": 126.0,
+      "rank": 7
+    },
+    {
+      "feature": "emb_0",
+      "importance": 121.0,
+      "rank": 8
+    },
+    {
+      "feature": "emb_12",
+      "importance": 119.0,
+      "rank": 9
+    },
+    {
+      "feature": "emb_19",
+      "importance": 119.0,
+      "rank": 10
+    },
+    {
+      "feature": "emb_2",
+      "importance": 115.0,
+      "rank": 11
+    },
+    {
+      "feature": "emb_18",
+      "importance": 114.0,
+      "rank": 12
+    },
+    {
+      "feature": "emb_378",
+      "importance": 109.0,
+      "rank": 13
+    },
+    {
+      "feature": "emb_21",
+      "importance": 107.0,
+      "rank": 14
+    },
+    {
+      "feature": "emb_261",
+      "importance": 105.0,
+      "rank": 15
+    },
+    {
+      "feature": "emb_379",
+      "importance": 105.0,
+      "rank": 16
+    },
+    {
+      "feature": "emb_299",
+      "importance": 104.0,
+      "rank": 17
+    },
+    {
+      "feature": "emb_143",
+      "importance": 104.0,
+      "rank": 18
+    },
+    {
+      "feature": "emb_8",
+      "importance": 103.0,
+      "rank": 19
+    },
+    {
+      "feature": "emb_37",
+      "importance": 103.0,
+      "rank": 20
+    }
+  ],
+  "fixed_model_scores": {
+    "Claude-3.5-Sonnet-20241022": 0.45795454545454545,
+    "DeepSeek-V3": 0.44886363636363635,
+    "GPT-4O-2024-08-06": 0.3261363636363636,
+    "GPT-4O-mini-2024-07-18": 0.3005681818181818,
+    "Qwen2.5-Coder-Ins-32B": 0.4239316239316239
+  },
+  "comparison": {
+    "pointwise_report": "artifacts/production/ablations/no_ops/router_report.json",
+    "note": "LambdaRank improves production-only headroom vs pointwise residual (-2.7% \u2192 9.8%, \u0394=+12.4 pp; router 0.4545 \u2192 0.4705).",
+    "pointwise_router_score": 0.45454545454545453,
+    "pointwise_headroom_captured": -0.026666666666666724,
+    "lambdarank_router_score": 0.47045454545454546,
+    "lambdarank_headroom_captured": 0.09777777777777784,
+    "delta_router_score": 0.01590909090909093,
+    "delta_headroom_captured": 0.12444444444444457,
+    "ranking_objective_improves_headroom": true
+  }
+}

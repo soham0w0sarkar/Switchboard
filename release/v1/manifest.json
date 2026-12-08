@@ -1,0 +1,25 @@
+{
+  "version": "v1",
+  "router": "lambdarank",
+  "embedding": "swerank-384",
+  "embedding_model": "Salesforce/SweRankEmbed-Small",
+  "embedding_dim": 384,
+  "policy": "balanced_default",
+  "created_from": "artifacts/experiments/swerank384/lambdarank",
+  "created_at": "2026-08-11T06:36:05.997284+00:00",
+  "benchmark": {
+    "router_score": 0.4705,
+    "claude_fixed": 0.458,
+    "oracle": 0.5858,
+    "headroom_captured": 0.098,
+    "cost_quality_policy": 2.66,
+    "cost_always_claude": 9.0
+  },
+  "artifacts": {
+    "router": "router.txt",
+    "report": "report.json",
+    "cost_quality_report": "cost_quality_report.json",
+    "feature_schema": "feature_schema.json",
+    "split_manifest": "split_manifest.json"
+  }
+}
