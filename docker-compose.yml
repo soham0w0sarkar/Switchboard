@@ -1,0 +1,35 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      SWITCHBOARD_FERNET_KEY: ${SWITCHBOARD_FERNET_KEY:-switchboard-local-dev-only-change-me}
+      SWITCHBOARD_MOCK_FALLBACK: "1"
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+      - ./release:/app/release
+      - ./datasets:/app/datasets
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  dashboard:
+    image: node:20-bookworm
+    working_dir: /app
+    volumes:
+      - ./dashboard:/app
+      - dashboard_node_modules:/app/node_modules
+    environment:
+      VITE_API_BASE: http://localhost:8000
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  dashboard_node_modules:

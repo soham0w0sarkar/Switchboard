@@ -64,3 +64,11 @@ datasets/processed/*.meta.json
 datasets/raw/livecodebench/submissions/**
 !datasets/raw/livecodebench/submissions/.gitkeep
 datasets/raw/livecodebench/*.parquet
+
+# Platform runtime
+logs/
+data/
+dashboard/node_modules/
+dashboard/dist/
+artifacts/online/
+!datasets/raw/real_editor_traces_v1.json
